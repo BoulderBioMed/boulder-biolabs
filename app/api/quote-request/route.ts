@@ -50,7 +50,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Invalid email" }, { status: 400 });
   }
 
-  console.log("[quote request] received from", email);
+  // Full submission goes to the Vercel runtime logs so it can be recovered even if the email is lost.
+  console.log("[quote request] received:", JSON.stringify(body, null, 2));
 
   const known = new Set(LABELS.map(([k]) => k).concat("_honey"));
   const fields: [string, string][] = [
