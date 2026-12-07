@@ -1,31 +1,34 @@
 // Minimal, dependency-free email transport for form submissions.
 //
-// All Boulder family forms deliver to info@boulderiq.com. This sends via the
-// Resend HTTP API when RESEND_API_KEY is set (no npm dependency required), and
-// otherwise no-ops gracefully so dev/preview builds never fail on a missing key.
+// Sends via the Resend HTTP API (no npm dependency), the same setup as the
+// other Boulder family sites.
 //
-// Required Vercel env vars to enable real delivery:
-//   RESEND_API_KEY   — Resend API key
-//   FORM_FROM_EMAIL  — verified sender, e.g. "Boulder BioLabs <forms@boulderbiomed.com>"
+// Vercel env vars:
+//   RESEND_API_KEY   — Resend API key (required; without it the form returns an error)
+//   FORM_FROM_EMAIL  — optional override for the sender. Defaults to
+//                      "Boulder BioLabs <forms@boulderbiolabs.com>" (domain verified in Resend).
 //
 // Recipients: the shared brand-standard inbox plus the named team members
-// who handle BioLabs submissions.
+// who handle BioLabs submissions (same list as Boulder Package Testing).
 
 export const FORM_RECIPIENT = [
   "info@boulderiq.com",
-  "madeline.kasic@boulderiq.com",
+  "madeline.jones@boulderiq.com",
   "jim.kasic@boulderiq.com",
   "kelly.finnegan@boulderiq.com",
 ];
 
-type SendArgs = { subject: string; text: string; replyTo?: string };
+const DEFAULT_FROM = "Boulder BioLabs <forms@boulderbiolabs.com>";
 
-export async function sendFormEmail({ subject, text, replyTo }: SendArgs): Promise<{ sent: boolean }> {
+type SendArgs = { subject: string; text: string; html?: string; replyTo?: string };
+export type SendResult = { sent: boolean; reason?: "not_configured" | "rejected" | "network" };
+
+export async function sendFormEmail({ subject, text, html, replyTo }: SendArgs): Promise<SendResult> {
   const key = process.env.RESEND_API_KEY;
-  const from = process.env.FORM_FROM_EMAIL || "Boulder Forms <onboarding@resend.dev>";
+  const from = process.env.FORM_FROM_EMAIL || DEFAULT_FROM;
   if (!key) {
-    // No transport configured — caller still logs the submission so nothing is lost.
-    return { sent: false };
+    console.error("[form email] RESEND_API_KEY is not set");
+    return { sent: false, reason: "not_configured" };
   }
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -36,11 +39,17 @@ export async function sendFormEmail({ subject, text, replyTo }: SendArgs): Promi
         to: FORM_RECIPIENT,
         subject,
         text,
+        ...(html ? { html } : {}),
         ...(replyTo ? { reply_to: replyTo } : {}),
       }),
     });
-    return { sent: res.ok };
-  } catch {
-    return { sent: false };
+    if (!res.ok) {
+      console.error("[form email] send failed:", res.status, await res.text());
+      return { sent: false, reason: "rejected" };
+    }
+    return { sent: true };
+  } catch (err) {
+    console.error("[form email] network error:", err);
+    return { sent: false, reason: "network" };
   }
 }

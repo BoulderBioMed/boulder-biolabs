@@ -5,12 +5,16 @@ import { trackEvent } from "@/components/Analytics";
 export default function ContactPage() {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSubmitting(true);
+    setFailed(false);
     const formData = new FormData(e.currentTarget);
-    const body = Object.fromEntries(formData.entries());
+    const body: Record<string, FormDataEntryValue | string> = Object.fromEntries(formData.entries());
+    // Several "Tests Needed" boxes can be ticked; fromEntries would keep only the last one.
+    body.tests = formData.getAll("tests").join(", ");
     try {
       const res = await fetch("/api/quote-request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (res.ok) {
@@ -20,8 +24,10 @@ export default function ContactPage() {
           tests: body.tests,
           turnaround: body.turnaround,
         });
+      } else {
+        setFailed(true);
       }
-    } catch (err) { console.error(err); }
+    } catch (err) { console.error(err); setFailed(true); }
     setSubmitting(false);
   }
 
@@ -58,7 +64,15 @@ export default function ContactPage() {
             <Field label="Quantity per Test / Lot" name="quantity" />
             <RadioGroup label="Turnaround Requirement" name="turnaround" options={["Standard", "Rush", "Validation Iteration", "Routine Recurring"]} />
             <Field label="Project Timeline / Notes (optional)" name="notes" textarea />
+            <input type="text" name="_honey" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }} />
             <button type="submit" disabled={submitting} className="btn btn-primary" style={{ padding: "1rem 1.5rem" }}>{submitting ? "Sending..." : "Submit Quote Request"}</button>
+            {failed && (
+              <p role="alert" style={{ color: "#b91c1c", margin: 0 }}>
+                We couldn&apos;t send your request automatically. Please email us at{" "}
+                <a href="mailto:info@boulderiq.com?subject=Boulder%20BioLabs%20quote%20request">info@boulderiq.com</a>{" "}
+                and we&apos;ll respond within one business day.
+              </p>
+            )}
           </form>
         </div>
       </section>
